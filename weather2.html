@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WeatherVue · Premium Weather Dashboard</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Additional custom smooth behaviour (optional) -->
+    <style>
+        /* Custom fade animation and skeleton styling */
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
+        .glass {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.2);
+        }
+        /* Skeleton loading animation */
+        .skeleton-pulse {
+            animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 0.5rem;
+        }
+        @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.8; } }
+    </style>
+</head>
+<body class="font-sans antialiased text-white">
+
+    <!-- Main container with dynamic background (set via JS) -->
+    <div id="weather-app" class="relative min-h-screen overflow-hidden transition-colors duration-700">
+        <!-- Dark overlay for readability -->
+        <div class="absolute inset-0 bg-black/40 z-0"></div>
+
+        <!-- Content wrapper (relative to appear above overlay) -->
+        <div class="relative z-10 flex flex-col min-h-screen px-4 sm:px-8 lg:px-16 py-6 fade-in">
+            
+            <!-- Search bar – top, centered -->
+            <div class="flex justify-center w-full max-w-xl mx-auto mt-4">
+                <div class="flex w-full glass rounded-full p-1 backdrop-blur-md bg-white/20 border border-white/30">
+                    <input type="text" id="city-input" placeholder="Search city, e.g. London" 
+                           class="flex-1 bg-transparent text-white placeholder-white/70 px-5 py-3 rounded-full outline-none text-base">
+                    <button id="search-btn" class="bg-white/30 hover:bg-white/40 backdrop-blur-sm text-white font-medium px-6 py-2 rounded-full transition-all duration-200 border border-white/40">
+                        Search
+                    </button>
+                </div>
+            </div>
+
+            <!-- Error message area -->
+            <div id="error-message" class="text-center mt-4 text-red-200 text-sm font-medium hidden"></div>
+
+            <!-- City name display -->
+            <div class="text-center mt-8 md:mt-12">
+                <h1 id="city-name" class="text-4xl md:text-5xl font-light tracking-wide drop-shadow-lg">—</h1>
+            </div>
+
+            <!-- Main temperature and description -->
+            <div class="flex-1 flex flex-col items-center justify-center text-center my-8">
+                <!-- Skeleton loader for temperature (visible only while loading) -->
+                <div id="temp-skeleton" class="skeleton-pulse w-32 h-24 md:w-40 md:h-28 rounded-2xl mb-2 hidden"></div>
+                <div id="temp-display" class="text-7xl md:text-8xl font-bold drop-shadow-2xl">--°</div>
+                
+                <!-- Skeleton for description -->
+                <div id="desc-skeleton" class="skeleton-pulse w-36 h-8 mt-2 rounded-lg hidden"></div>
+                <div id="weather-desc" class="text-xl md:text-2xl mt-2 font-medium capitalize opacity-90">loading...</div>
+            </div>
+
+            <!-- Info cards (glassmorphism) -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto w-full mb-10">
+                <!-- Humidity card -->
+                <div class="glass-card rounded-2xl p-4 text-center backdrop-blur-xl">
+                    <div class="text-sm uppercase tracking-wider opacity-80">Humidity</div>
+                    <div id="humidity-skeleton" class="skeleton-pulse w-12 h-8 mx-auto mt-2 hidden"></div>
+                    <div id="humidity" class="text-3xl font-semibold mt-1">--%</div>
+                </div>
+                <!-- Wind card -->
+                <div class="glass-card rounded-2xl p-4 text-center backdrop-blur-xl">
+                    <div class="text-sm uppercase tracking-wider opacity-80">Wind</div>
+                    <div id="wind-skeleton" class="skeleton-pulse w-12 h-8 mx-auto mt-2 hidden"></div>
+                    <div id="wind-speed" class="text-3xl font-semibold mt-1">-- m/s</div>
+                </div>
+                <!-- Cloudiness card -->
+                <div class="glass-card rounded-2xl p-4 text-center backdrop-blur-xl">
+                    <div class="text-sm uppercase tracking-wider opacity-80">Clouds</div>
+                    <div id="clouds-skeleton" class="skeleton-pulse w-12 h-8 mx-auto mt-2 hidden"></div>
+                    <div id="clouds" class="text-3xl font-semibold mt-1">--%</div>
+                </div>
+                <!-- Feels like card -->
+                <div class="glass-card rounded-2xl p-4 text-center backdrop-blur-xl">
+                    <div class="text-sm uppercase tracking-wider opacity-80">Feels like</div>
+                    <div id="feels-skeleton" class="skeleton-pulse w-12 h-8 mx-auto mt-2 hidden"></div>
+                    <div id="feels-like" class="text-3xl font-semibold mt-1">--°</div>
+                </div>
+            </div>
+
+            <!-- Subtle footer note -->
+            <p class="text-center text-xs text-white/40 mt-4">Powered by OpenWeather · glassmorphism · real‑time</p>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ---------- CONFIG ----------
+            const API_KEY = 'bb780ddff94c374a5a639115c24ab8aa';
+            const BASE_URL = 'https://api.openweathermap.org/data/2.5';
+
+            // DOM elements
+            const appContainer = document.getElementById('weather-app');
+            const cityNameEl = document.getElementById('city-name');
+            const tempDisplayEl = document.getElementById('temp-display');
+            const weatherDescEl = document.getElementById('weather-desc');
+            const humidityEl = document.getElementById('humidity');
+            const windSpeedEl = document.getElementById('wind-speed');
+            const cloudsEl = document.getElementById('clouds');
+            const feelsLikeEl = document.getElementById('feels-like');
+            const cityInput = document.getElementById('city-input');
+            const searchBtn = document.getElementById('search-btn');
+            const errorDiv = document.getElementById('error-message');
+
+            // Skeleton elements
+            const tempSkeleton = document.getElementById('temp-skeleton');
+            const descSkeleton = document.getElementById('desc-skeleton');
+            const humiditySkeleton = document.getElementById('humidity-skeleton');
+            const windSkeleton = document.getElementById('wind-skeleton');
+            const cloudsSkeleton = document.getElementById('clouds-skeleton');
+            const feelsSkeleton = document.getElementById('feels-skeleton');
+
+            // All data displays (to hide/show during loading)
+            const dataElements = [
+                tempDisplayEl, weatherDescEl, humidityEl, windSpeedEl, cloudsEl, feelsLikeEl
+            ];
+            const skeletonElements = [
+                tempSkeleton, descSkeleton, humiditySkeleton, windSkeleton, cloudsSkeleton, feelsSkeleton
+            ];
+
+            // ---------- UTILS ----------
+            function showLoading() {
+                // Hide data, show skeletons
+                dataElements.forEach(el => el.classList.add('hidden'));
+                skeletonElements.forEach(el => el.classList.remove('hidden'));
+                errorDiv.classList.add('hidden'); // hide any old error
+            }
+
+            function hideLoading() {
+                dataElements.forEach(el => el.classList.remove('hidden'));
+                skeletonElements.forEach(el => el.classList.add('hidden'));
+            }
+
+            function displayError(message) {
+                errorDiv.textContent = message;
+                errorDiv.classList.remove('hidden');
+                // Keep data hidden? Better to show old data? We'll keep old data but indicate error.
+                // Actually we want to show that something went wrong, so we hide data temporarily?
+                // For UX, we show error but keep the previous weather (if any) visible. 
+                // But if it's a new search, we want to show skeletons then error.
+                // We'll call this from fetch, after showLoading, so data is hidden. 
+                // So we just show error and keep skeletons? We'll hide skeletons and show error.
+                // Let's do: hide skeletons, show error message, but also show a placeholder? 
+                // Better to hide skeletons, show error, and optionally clear fields.
+                hideLoading(); // hide skeletons
+                dataElements.forEach(el => el.textContent = '--'); // reset
+                cityNameEl.textContent = '—';
+            }
+
+            // Map weather condition to gradient background (dynamic)
+            function getBackgroundGradient(weatherMain) {
+                switch (weatherMain) {
+                    case 'Clear': return 'bg-gradient-to-br from-amber-300 via-orange-400 to-rose-500';
+                    case 'Clouds': return 'bg-gradient-to-br from-gray-500 via-gray-600 to-slate-700';
+                    case 'Rain': return 'bg-gradient-to-br from-blue-800 via-indigo-800 to-gray-800';
+                    case 'Snow': return 'bg-gradient-to-br from-blue-100 via-gray-100 to-slate-300';
+                    case 'Thunderstorm': return 'bg-gradient-to-br from-purple-800 via-violet-900 to-indigo-900';
+                    default: return 'bg-gradient-to-br from-slate-700 via-slate-800 to-gray-900';
+                }
+            }
+
+            // Update UI with weather data
+            function updateUI(data) {
+                // Extract data
+                const city = data.name;
+                const tempC = Math.round(data.main.temp - 273.15);
+                const feelsLikeC = Math.round(data.main.feels_like - 273.15);
+                const description = data.weather[0].description;
+                const weatherMain = data.weather[0].main; // Clear, Rain, etc.
+                const humidity = data.main.humidity;
+                const windSpeed = data.wind.speed; // m/s
+                const clouds = data.clouds.all;
+
+                // Update text
+                cityNameEl.textContent = city;
+                tempDisplayEl.textContent = `${tempC}°`;
+                weatherDescEl.textContent = description;
+                humidityEl.textContent = `${humidity}%`;
+                windSpeedEl.textContent = `${windSpeed} m/s`;
+                cloudsEl.textContent = `${clouds}%`;
+                feelsLikeEl.textContent = `${feelsLikeC}°`;
+
+                // Change background gradient (remove previous gradient classes)
+                const gradientClass = getBackgroundGradient(weatherMain);
+                // Remove all possible gradient classes (clean)
+                const possibleGradients = [
+                    'bg-gradient-to-br', 'from-amber-300', 'via-orange-400', 'to-rose-500',
+                    'from-gray-500', 'via-gray-600', 'to-slate-700',
+                    'from-blue-800', 'via-indigo-800', 'to-gray-800',
+                    'from-blue-100', 'via-gray-100', 'to-slate-300',
+                    'from-purple-800', 'via-violet-900', 'to-indigo-900',
+                    'from-slate-700', 'via-slate-800', 'to-gray-900'
+                ];
+                appContainer.classList.remove(...possibleGradients);
+                // Add new gradient
+                appContainer.classList.add(...gradientClass.split(' '));
+            }
+
+            // ---------- API CALL ----------
+            async function fetchWeather(city) {
+                if (!city) return;
+                showLoading();
+                errorDiv.classList.add('hidden');
+
+                try {
+                    const url = `${BASE_URL}/weather?q=${encodeURIComponent(city)}&appid=${API_KEY}`;
+                    const response = await fetch(url);
+                    const data = await response.json();
+
+                    if (!response.ok) {
+                        // Handle API error (city not found, etc.)
+                        throw new Error(data.message || 'City not found');
+                    }
+
+                    // Success – update UI
+                    updateUI(data);
+                    hideLoading(); // data visible now
+                } catch (err) {
+                    console.error(err);
+                    // Show error message, hide skeletons
+                    hideLoading(); 
+                    // Reset displayed values to dashes
+                    cityNameEl.textContent = '—';
+                    tempDisplayEl.textContent = '--°';
+                    weatherDescEl.textContent = '—';
+                    humidityEl.textContent = '--%';
+                    windSpeedEl.textContent = '-- m/s';
+                    cloudsEl.textContent = '--%';
+                    feelsLikeEl.textContent = '--°';
+                    // Show error
+                    errorDiv.textContent = `⚠️ ${err.message || 'Failed to fetch weather'}`;
+                    errorDiv.classList.remove('hidden');
+                }
+            }
+
+            // ---------- DEFAULT CITY ON LOAD ----------
+            function loadDefaultCity() {
+                fetchWeather('London');
+            }
+
+            // ---------- EVENT LISTENERS ----------
+            searchBtn.addEventListener('click', () => {
+                const city = cityInput.value.trim();
+                if (city) fetchWeather(city);
+            });
+
+            cityInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    const city = cityInput.value.trim();
+                    if (city) fetchWeather(city);
+                }
+            });
+
+            // Initialize with a default city
+            loadDefaultCity();
+
+            // Optional: add a small transition for background changes
+        })();
+    </script>
+</body>
+</html>

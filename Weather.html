@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nimbus · modern weather dashboard</title>
+  <!-- Tailwind CSS via CDN + custom layer for animations & glass -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes fadeInScale {
+      0% { opacity: 0; transform: scale(0.96); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .animate-fade-in {
+      animation: fadeInScale 0.5s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+    }
+    /* smooth glassmorphism base */
+    .glass-card {
+      backdrop-filter: blur(12px) saturate(180%);
+      -webkit-backdrop-filter: blur(12px) saturate(180%);
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.3);
+    }
+    /* background overlay transition */
+    .bg-transition {
+      transition: background-image 0.9s ease-in-out;
+    }
+    /* skeleton loader custom pulse (white/glassy) */
+    .skeleton-pulse {
+      background: linear-gradient(90deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.2) 50%, rgba(255,255,255,0.05) 100%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+  </style>
+</head>
+<body class="font-sans antialiased text-white overflow-x-hidden">
+
+  <!-- DYNAMIC BACKGROUND LAYER (full-screen hero) -->
+  <div id="background-layer" class="fixed inset-0 -z-20 bg-transition"></div>
+  <!-- Dark gradient overlay for readability (always present) -->
+  <div class="fixed inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/30 to-black/40"></div>
+
+  <!-- MAIN UI (relative, 90vh hero) -->
+  <main class="relative z-10 flex flex-col min-h-screen px-4 sm:px-6 lg:px-8 py-6 md:py-10 max-w-7xl mx-auto w-full">
+    
+    <!-- ========== TOP BAR: search + city ========== -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10 md:mb-14 animate-fade-in">
+      <!-- left: page emblem + city name -->
+      <div class="space-y-1">
+        <h1 class="text-2xl font-light tracking-widest uppercase text-white/80">nimbus</h1>
+        <div id="city-name-container" class="text-4xl md:text-5xl font-semibold drop-shadow-2xl">
+          <span id="city-display">—</span>
+        </div>
+      </div>
+      <!-- right: search bar (glass) -->
+      <div class="flex w-full sm:w-auto gap-2">
+        <input type="text" id="city-input" placeholder="Search city..." 
+               class="w-full sm:w-64 px-5 py-3 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 text-white placeholder-white/70 outline-none focus:ring-2 focus:ring-white/40 transition-all text-lg">
+        <button id="search-btn" class="px-6 py-3 rounded-2xl glass-card hover:bg-white/30 transition-all font-medium text-white/90 text-lg">
+          Go
+        </button>
+      </div>
+    </div>
+
+    <!-- ERROR MESSAGE (hidden by default) -->
+    <div id="error-toast" class="mb-6 glass-card px-5 py-3 rounded-xl text-pink-100 border border-pink-400/40 hidden animate-fade-in">
+      ⚠️ <span id="error-text">City not found</span> 💫💫💥
+    </div>
+
+    <!-- ========== MAIN WEATHER CONTENT ========== -->
+    <div id="weather-content" class="flex-1 flex flex-col justify-center md:justify-start lg:justify-center">
+      
+      <!-- LARGE TEMPERATURE & DESCRIPTION (skeleton support) -->
+      <div class="text-center md:text-left md:ml-4 mb-10 md:mb-16">
+        <div id="temp-skeleton" class="hidden">
+          <div class="h-28 w-56 skeleton-pulse rounded-3xl mb-3"></div>
+          <div class="h-8 w-40 skeleton-pulse rounded-xl"></div>
+        </div>
+        <div id="temp-display-container" class="animate-fade-in">
+          <div class="text-8xl md:text-9xl font-light tracking-tight drop-2xl text-white" id="temperature">12°</div>
+          <div class="text-2xl md:text-3xl mt-2 font-medium text-white/80 capitalize" id="weather-description">clear sky</div>
+        </div>
+      </div>
+
+      <!-- GLASSMORPHISM INFO CARDS (grid) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+        <!-- card skeletons (hidden by default) -->
+        <div id="card-skeletons" class="hidden col-span-2 lg:col-span-4 grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+          <div class="h-32 skeleton-pulse rounded-3xl"></div>
+          <div class="h-32 skeleton-pulse rounded-3xl"></div>
+          <div class="h-32 skeleton-pulse rounded-3xl"></div>
+          <div class="h-32 skeleton-pulse rounded-3xl"></div>
+        </div>
+
+        <!-- actual cards (hidden when skeletons show) -->
+        <div id="cards-container" class="col-span-2 lg:col-span-4 grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 animate-fade-in">
+          <!-- humidity -->
+          <div class="glass-card rounded-3xl p-5 flex flex-col justify-between backdrop-blur-2xl">
+            <span class="text-sm uppercase tracking-wider text-white/70">humidity</span>
+            <span class="text-3xl font-semibold mt-2" id="humidity">45%</span>
+            <span class="text-xs text-white/50">&#x1F4A7; &nbsp;normal range</span>
+          </div>
+          <!-- wind speed -->
+          <div class="glass-card rounded-3xl p-5 flex flex-col justify-between">
+            <span class="text-sm uppercase tracking-wider text-white/70">wind</span>
+            <span class="text-3xl font-semibold mt-2" id="wind-speed">4.2 m/s</span>
+            <span class="text-xs text-white/50">&#127788; light breeze</span>
+          </div>
+          <!-- cloud % -->
+          <div class="glass-card rounded-3xl p-5 flex flex-col justify-between">
+            <span class="text-sm uppercase tracking-wider text-white/70">clouds</span>
+            <span class="text-3xl font-semibold mt-2" id="clouds">75%</span>
+            <span class="text-xs text-white/50">☁️ overcast</span>
+          </div>
+          <!-- feels like -->
+          <div class="glass-card rounded-3xl p-5 flex flex-col justify-between">
+            <span class="text-sm uppercase tracking-wider text-white/70">feels like</span>
+            <span class="text-3xl font-semibold mt-2" id="feels-like">10°</span>
+            <span class="text-xs text-white/50">🌡️ perceived temp</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- subtle footer (optional) -->
+    <div class="mt-10 text-center text-white/30 text-xs tracking-wide">powered by OpenWeather · dynamic glass</div>
+  </main>
+
+  <script>
+    (function() {
+      // ---------- CONFIG ----------
+      const API_KEY = 'bb780ddff94c374a5a639115c24ab8aa';   // provided key
+      const BASE_URL = 'https://api.openweathermap.org/data/2.5';
+
+      // DOM elements
+      const cityDisplay = document.getElementById('city-display');
+      const temperatureEl = document.getElementById('temperature');
+      const descriptionEl = document.getElementById('weather-description');
+      const humidityEl = document.getElementById('humidity');
+      const windEl = document.getElementById('wind-speed');
+      const cloudsEl = document.getElementById('clouds');
+      const feelsLikeEl = document.getElementById('feels-like');
+      const errorToast = document.getElementById('error-toast');
+      const errorText = document.getElementById('error-text');
+      const cityInput = document.getElementById('city-input');
+      const searchBtn = document.getElementById('search-btn');
+      const bgLayer = document.getElementById('background-layer');
+      const tempDisplayContainer = document.getElementById('temp-display-container');
+      const cardsContainer = document.getElementById('cards-container');
+      const tempSkeleton = document.getElementById('temp-skeleton');
+      const cardSkeletons = document.getElementById('card-skeletons');
+
+      // state
+      let currentWeatherData = null;
+      let isLoading = false;
+
+      // ---------- helper: map weather main to gradient ----------
+      function getWeatherBackground(weatherMain) {
+
+  const weather = weatherMain.toLowerCase();
+
+  if (weather.includes("snow")) {
+    return "images/snow.jpg";
+  }
+
+  if (weather.includes("rain") || weather.includes("drizzle")) {
+    return "images/rain.jpg";
+  }
+
+  if (weather.includes("cloud")) {
+    return "images/clouds.jpg";
+  }
+
+  if (weather.includes("clear")) {
+    return "images/clear.jpg";
+  }
+
+  if (weather.includes("thunder")) {
+    return "images/storm.jpg";
+  }
+
+  return "images/default.jpg";
+}
+
+      // ---------- show skeleton / hide content ----------
+      function setLoading(loading) {
+        isLoading = loading;
+        if (loading) {
+          // hide actual data containers
+          tempDisplayContainer.classList.add('hidden');
+          cardsContainer.classList.add('hidden');
+          // show skeletons
+          tempSkeleton.classList.remove('hidden');
+          cardSkeletons.classList.remove('hidden');
+          // hide error if visible
+          errorToast.classList.add('hidden');
+        } else {
+          // hide skeletons, show data (updateUI will fill them)
+          tempSkeleton.classList.add('hidden');
+          cardSkeletons.classList.add('hidden');
+          tempDisplayContainer.classList.remove('hidden');
+          cardsContainer.classList.remove('hidden');
+        }
+      }
+
+      // ---------- update UI with weather data (Object) ----------
+      function updateUI(data) {
+        if (!data) return;
+
+        // city name (uppercase first)
+        cityDisplay.textContent = data.name + ', ' + (data.sys?.country || '');
+        
+        // temperature
+        temperatureEl.textContent = Math.round(data.main.temp) + '°';
+        
+        // description
+        const desc = data.weather[0].description;
+        descriptionEl.textContent = desc.charAt(0).toUpperCase() + desc.slice(1);
+        
+        // humidity
+        humidityEl.textContent = data.main.humidity + '%';
+        
+        // wind speed (m/s)
+        windEl.textContent = data.wind.speed + ' m/s';
+        
+        // clouds
+        cloudsEl.textContent = data.clouds.all + '%';
+        
+        // feels like
+        feelsLikeEl.textContent = Math.round(data.main.feels_like) + '°';
+
+        // dynamic background based on weather main
+        const weatherMain = data.weather[0].main; // 'Clear', 'Rain' etc.
+        const backgroundImage = getWeatherBackground(weatherMain);
+
+        bgLayer.style.backgroundImage = `url(${backgroundImage})`;
+        bgLayer.style.backgroundSize = "cover";
+        bgLayer.style.backgroundPosition = "center";
+      }
+
+      // ---------- fetch weather from API ----------
+      async function fetchWeather(city) {
+        if (!city) return;
+        setLoading(true);
+        try {
+          const url = `${BASE_URL}/weather?q=${encodeURIComponent(city)}&units=metric&appid=${API_KEY}`;
+          const response = await fetch(url);
+          
+          if (!response.ok) {
+            if (response.status === 404) throw new Error('City not found');
+            else throw new Error('Something went wrong');
+          }
+          
+          const data = await response.json();
+          currentWeatherData = data;
+          
+          // success: hide error, update UI
+          errorToast.classList.add('hidden');
+          updateUI(data);
+        } catch (err) {
+          console.warn(err);
+          // show error message
+          errorText.textContent = err.message || 'Invalid city name';
+          errorToast.classList.remove('hidden');
+          
+          // optionally keep old data (do not change background if error)
+          // but we need to hide skeletons and maybe show placeholder? 
+          // we'll keep previous data if exists, else clear display?
+          if (!currentWeatherData) {
+            // if never loaded before, show dashes
+            cityDisplay.textContent = '—';
+            temperatureEl.textContent = '--°';
+            descriptionEl.textContent = '—';
+            humidityEl.textContent = '--%';
+            windEl.textContent = '-- m/s';
+            cloudsEl.textContent = '--%';
+            feelsLikeEl.textContent = '--°';
+          }
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      // ---------- initial load & event binding ----------
+      window.addEventListener('load', () => {
+        // default city: "London" for demo
+        fetchWeather('London');
+      });
+
+      searchBtn.addEventListener('click', () => {
+        const city = cityInput.value.trim();
+        if (city) fetchWeather(city);
+      });
+
+      cityInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+          const city = cityInput.value.trim();
+          if (city) fetchWeather(city);
+        }
+      });
+
+      // optional: if you want to prefill input with current city after load, but not necessary
+    })();
+  </script>
+</body>
+</html>

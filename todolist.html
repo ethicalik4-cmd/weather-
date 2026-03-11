@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<title>To Do List</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+</head>
+
+<body class="bg-pink-300 flex items-center justify-center h-screen">
+
+<div class="bg-white p-6 rounded-xl shadow-md w-96">
+
+<h1 class="text-center text-xl font-semibold mb-4">To-Do List</h1>
+
+<input id="taskTitle"
+class="w-full border rounded-lg p-2 mb-3"
+type="text"
+placeholder="Task title...">
+
+<textarea id="taskDesc"
+class="w-full border rounded-lg p-2 mb-3"
+placeholder="Description (optional)"></textarea>
+
+<div class="flex gap-2 mb-3">
+
+<input id="taskDate"
+type="date"
+class="border rounded-lg p-2 w-1/2">
+
+<select id="taskPriority"
+class="border rounded-lg p-2 w-1/2">
+
+<option>Low Priority</option>
+<option>Medium Priority</option>
+<option>High Priority</option>
+
+</select>
+
+</div>
+
+<button onclick="addTask()"
+class="bg-blue-600 text-white w-full py-2 rounded-lg hover:bg-blue-700">
+
+Add Task
+
+</button>
+
+<ul id="taskList" class="mt-4 space-y-2"></ul>
+
+</div>
+
+
+<!-- JavaScript goes here -->
+<script>
+
+function addTask(){
+
+const title = document.getElementById("taskTitle").value
+const desc = document.getElementById("taskDesc").value
+const date = document.getElementById("taskDate").value
+const priority = document.getElementById("taskPriority").value
+
+if(title === ""){
+alert("Please enter a task title")
+return
+}
+
+const taskList = document.getElementById("taskList")
+
+const li = document.createElement("li")
+
+li.className = "bg-gray-100 p-3 rounded-lg shadow"
+
+li.innerHTML = `
+<div class="font-semibold">${title}</div>
+<div class="text-sm text-gray-600">${desc}</div>
+<div class="text-xs mt-1">${date} • ${priority}</div>
+`
+
+taskList.appendChild(li)
+
+document.getElementById("taskTitle").value = ""
+document.getElementById("taskDesc").value = ""
+document.getElementById("taskDate").value = ""
+
+}
+
+</script>
+
+</body>
+</html>

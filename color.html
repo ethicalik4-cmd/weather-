@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <script src="./tailwind.js"></script>
+</head>
+<body class="">
+   // <script>
+
+    // Create parent div
+    let parent = document.createElement("div");
+    document.body.appendChild(parent);
+
+    // 
+    parent.style.display = "flex";
+    parent.style.justifyContent = "";
+    parent.style.gap = "20px";
+    parent.style.marginTop = "100px";
+
+
+    
+    function createBox(text) {
+        let box = document.createElement("div");
+        box.textContent = text;
+
+        box.style.backgroundColor = "red";
+        box.style.color = "white";
+        box.style.padding = "50px";
+        box.style.borderRadius = "35px";
+        box.style.width = "180px";
+        box.style.textAlign = "center";
+        box.style.fontSize = "30px";
+
+        return box;
+    }
+
+    // Create three boxes
+    let firstBox = createBox("Hello I am the first");
+    let secondBox = createBox("Hello I am the second");
+    let thirdBox = createBox("Hello I am the third");
+
+    // Add them to parent
+    parent.appendChild(firstBox);
+    parent.appendChild(secondBox);
+    parent.appendChild(thirdBox);
+
+</script>
+
+</body>
+</html>
